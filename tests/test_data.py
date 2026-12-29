@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from auto_fraud.data import merge_claim_tables, normalise_target
+from auto_fraud.data import _read_csv, merge_claim_tables, normalise_target
 
 
 def test_normalise_target_maps_labels():
@@ -24,3 +24,11 @@ def test_merge_claim_tables_pivots_vehicle_attributes():
     assert result.loc[0, "VehicleMake"] == "Toyota"
     assert result.loc[0, "VehicleYOM"] == "2012"
     assert result.loc[0, "ReportedFraud"] == "N"
+
+
+def test_read_csv_converts_numeric_missing_markers(tmp_path):
+    source = tmp_path / "claims.csv"
+    source.write_text("CustomerID,ClaimAmount,IncidentType\nA,-1,Collision\nB,-5,???\n", encoding="utf-8")
+    result = _read_csv(source)
+    assert result["ClaimAmount"].isna().tolist() == [True, True]
+    assert result["IncidentType"].isna().tolist() == [False, True]
