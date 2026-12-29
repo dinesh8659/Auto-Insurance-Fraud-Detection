@@ -1,146 +1,153 @@
 # Auto Insurance Fraud Detection
 
-A reproducible machine-learning project that analyses historical auto-insurance claims and identifies claims that may require additional fraud review. The project combines customer, policy, incident, vehicle and claim information, compares classification models, and evaluates fraud detection with metrics that matter for an imbalanced business problem.
+## Project overview
 
-> **Project status:** The original Google Colab notebook is retained as a historical analysis record. A reusable Python pipeline, tests and automated checks have been added. The source CSV files are not included in this repository, so the new pipeline's results must be generated locally after placing the authorised dataset in the expected folders. The metrics displayed in the old notebook are historical notebook outputs, not results from the new pipeline.
+I built this project to explore how machine learning can help an insurance company identify motor claims that may need closer investigation.
 
-## 1. Business problem
+The dataset contains information spread across customer demographics, insurance policies, claims and vehicles. I brought these sources together, explored how fraud-labelled claims differed from non-fraud claims, and developed a reusable machine-learning workflow to estimate fraud risk.
 
-Insurance fraud creates avoidable claim costs, increases investigation workload and can delay genuine customers. Reviewing every claim manually is expensive, while relying only on simple rules can miss patterns spread across multiple data sources.
+My focus was not just to achieve a high accuracy score. I wanted to understand the data, make sensible modelling decisions, compare different algorithms and evaluate the trade-off between detecting fraudulent claims and incorrectly flagging genuine customers.
 
-**The problem addressed:** use historical claim information to estimate whether a new claim is potentially fraudulent, so an insurer can prioritise cases for human investigation.
+**This is a decision-support project:** a high-risk prediction indicates that a claim may deserve further review. It does not prove fraud or replace an investigator.
 
-The model is a decision-support tool. A high-risk prediction is a reason to review a claim, not proof that a customer committed fraud.
+## The problem I worked on
 
-## 2. What the project brings together
+Insurance fraud can increase claim costs and investigation workload. At the same time, genuine claims should not be unnecessarily delayed because a model raises a false alarm.
 
-The original dataset is split across five training tables:
+I approached this as an imbalanced binary-classification problem using the historical `ReportedFraud` label:
 
-| Source | Example information |
+- `Y` — fraud-labelled claim
+- `N` — non-fraud-labelled claim
+
+The original training data contains **28,836 labelled records**: 7,785 fraud-labelled claims and 21,051 non-fraud claims. After combining the source tables, the original notebook reports 42 columns. A separate 8,912-row test set is also part of the original dataset.
+
+## How I approached the analysis
+
+### 1. I understood and combined the data
+
+The information was distributed across separate tables. I examined the available fields and combined customer demographics, policy details, claim information and vehicle attributes using `CustomerID`.
+
+The vehicle data was stored in an attribute/value format, so I pivoted it into a claim-level structure before joining it with the other tables. I also added checks around the joins to catch duplicate keys rather than silently creating extra records.
+
+### 2. I explored the data before modelling
+
+I inspected data types, missing values, distributions and the relationship between the target label and the available variables.
+
+Some of the areas I explored included:
+
+- Incident type, collision type and incident severity.
+- Claim amounts, injuries, witnesses and number of vehicles.
+- Policy characteristics such as deductible, premium and coverage.
+- Customer demographics and profile information.
+- Vehicle make, model and year.
+- Incident location and authorities contacted.
+
+This helped me understand the dataset and identify variables worth examining during feature preparation. I treated patterns as associations in the data, not as proof that a particular characteristic causes fraud.
+
+### 3. I cleaned the data and prepared features
+
+The source files contain inconsistent missing-value markers, including values such as `?`, `???`, `-1` and `-5`. I updated the data-loading process to recognise these as missing values before modelling.
+
+I then prepared the features by:
+
+- Excluding record identifiers and raw address fields from model inputs.
+- Deriving policy age at the incident from available date fields.
+- Imputing missing numerical values using the median.
+- Imputing missing categorical values using the most frequent category.
+- Scaling numerical features.
+- One-hot encoding categorical features and allowing for categories not seen during training.
+
+I placed preprocessing inside the scikit-learn pipeline so that imputation, scaling and encoding are learned from the training data rather than from the validation or holdout data. This helps prevent data leakage.
+
+### 4. I compared machine-learning models
+
+I set up three classification approaches:
+
+| Model | Why I included it |
 |---|---|
-| Demographics | Age, gender, education, occupation, hobbies, financial indicators |
-| Policy | Policy duration, coverage, deductible, premium, umbrella limit, relationship |
-| Claim | Incident type, collision type, severity, authorities contacted, location, witnesses, injuries and claim amounts |
-| Vehicle | Vehicle make, model, year and vehicle identifier |
-| Target | ReportedFraud label (Y/N) |
+| Logistic Regression | A baseline that is relatively straightforward to interpret. |
+| Random Forest | To capture non-linear patterns and interactions between variables. |
+| Extra Trees | To compare another tree-ensemble approach with more randomised splits. |
 
-The original notebook reports **28,836 labelled training records**, merged into **42 columns** before feature selection. The target distribution is **21,051 non-fraud claims and 7,785 fraud claims** (approximately 73% / 27%). It also works with a separate 8,912-row test set.
+I used stratified five-fold cross-validation to compare the models while maintaining the fraud/non-fraud class balance across folds. I used PR-AUC (average precision) for model selection because accuracy alone can hide poor performance on the fraud class.
 
-The raw CSV files are deliberately not committed here. Use the files supplied with your dataset or competition, and do not upload private customer data to a public repository.
+### 5. I evaluated the model from a business perspective
 
-## 3. Analysis approach — end to end
+I created a stratified 70/30 training and holdout split. The holdout data is kept separate from model fitting and preprocessing.
 
-### Step 1 — Understand the business question and target
-- Define `ReportedFraud` as the binary outcome: Y = fraud-labelled, N = non-fraud-labelled.
-- Separate claim-level evidence from customer, policy and vehicle context.
-- Treat the task as imbalanced binary classification rather than optimising accuracy alone.
+The evaluation includes:
 
-### Step 2 — Combine the source tables
-- Join demographics, policy and claim records using `CustomerID`.
-- Pivot the vehicle attribute/value rows into one row per customer.
-- Join the target only for labelled training data.
-- Validate one-to-one joins to catch duplicate keys instead of silently multiplying claim records.
+- **Precision:** Of the claims flagged, how many were fraud-labelled?
+- **Recall:** Of the fraud-labelled claims, how many did the model identify?
+- **F1-score:** How well did precision and recall balance?
+- **PR-AUC and ROC-AUC:** How well did the model rank claims across different thresholds?
+- **Confusion matrix:** How many false alarms and missed fraud cases occurred?
+- **Accuracy:** Included as context, rather than the only measure of success.
 
-### Step 3 — Data quality and exploratory analysis
-The original notebook inspected missing values, data types, descriptive statistics and relationships between the target and claim/customer attributes. It explored patterns across:
-- incident type, collision type and incident severity;
-- incident city/state and authorities contacted;
-- customer profile and policy characteristics;
-- vehicle details, number of vehicles and claim amounts.
+The pipeline currently uses 0.50 as the reference classification threshold. In an insurance setting, I would choose the operating threshold based on investigation capacity and the relative cost of missed fraud versus unnecessary investigations.
 
-The source files use several non-standard missing-value markers (for example `?`, `???`, `-1`, `-5`, and text placeholders). The new loader normalises these markers before modelling.
+## What I observed in the original analysis
 
-### Step 4 — Feature preparation
-The new pipeline:
-- removes record identifiers and raw address fields that should not act as model signals;
-- derives policy age at incident from policy and incident dates when both are available;
-- imputes numeric values with the training-fold median;
-- imputes categorical values with the training-fold most frequent value;
-- scales numeric variables and one-hot encodes categorical variables;
-- handles categories not seen during training.
+In my exploratory notebook, I examined how the fraud label varied across incident severity, selected hobby categories, policy characteristics, customer information and claim-related variables. The notebook's decision-tree feature-importance output ranked incident-severity categories highly, alongside selected hobby categories and several policy/claim variables.
 
-All preprocessing is fitted inside the scikit-learn pipeline. This prevents the validation/test data from being used to learn imputation values, category levels or scaling parameters.
+These findings helped me understand which parts of the dataset showed potentially useful patterns. They are dataset-specific associations, not causal explanations and not evidence against any individual policyholder.
 
-### Step 5 — Compare models fairly
-The new workflow compares:
-- **Logistic Regression** — interpretable baseline for understanding linear relationships;
-- **Random Forest** — captures non-linear patterns and feature interactions;
-- **Extra Trees** — a second tree-ensemble benchmark.
+The original notebook also reports a KNN result of approximately **93.9% accuracy and 88.2% fraud-class F1-score** on its split. I retain this as a historical notebook result only. It was produced by the original notebook workflow, not by the newer reusable pipeline described above, so the figures should not be treated as a direct comparison with newly generated pipeline metrics.
 
-It uses stratified five-fold cross-validation on the training partition. The model is selected using mean **PR-AUC (average precision)**, which is informative when the positive class is less common. Class weights are used to account for imbalance without creating synthetic examples before the validation split.
+**Reproducibility note:** I have not claimed fresh model metrics from the new pipeline because the source CSV files are not included in this public repository. The pipeline and tests are in place; the training and holdout reports can be generated when the original dataset is supplied locally.
 
-### Step 6 — Evaluate on an untouched holdout set
-A stratified 70/30 split is created before fitting the model pipeline. The selected model is evaluated once on the holdout partition using:
-- precision — how many flagged claims are actually fraud-labelled;
-- recall — how many fraud-labelled claims are detected;
-- F1-score — balance between precision and recall;
-- PR-AUC and ROC-AUC — ranking quality across thresholds;
-- confusion matrix — false positives and missed fraud cases;
-- accuracy — included for context, not used as the only success measure.
+## What I built in the repository
 
-The default classification threshold is 0.50. In a real insurer, the threshold should be chosen with investigators using the cost of missed fraud, the cost of unnecessary investigation and available review capacity.
+I organised the work into reusable Python modules rather than keeping all functionality in one notebook:
 
-### Step 7 — Save the model and reports
-Training produces:
-- `artifacts/auto_fraud_model.joblib` — fitted preprocessing and model;
-- `reports/generated/model_comparison.csv` — cross-validation comparison;
-- `reports/generated/holdout_metrics.json` — holdout metrics;
-- `reports/generated/classification_report.txt` — class-level precision/recall/F1;
-- `reports/generated/confusion_matrix.png` — holdout confusion matrix.
+- `data.py` — loads, cleans and combines the source tables.
+- `modeling.py` — prepares features and builds preprocessing/model pipelines.
+- `train.py` — runs cross-validation, selects a model and evaluates the holdout set.
+- `predict.py` — applies a saved model to unseen claims, either from a merged CSV or the raw test tables.
+- `tests/` — checks important data-cleaning and feature-preparation behaviour.
+- GitHub Actions — runs the automated test workflow when changes are pushed.
 
-These generated files are excluded from Git by default.
+Training generates a saved model and reports such as model comparison metrics, holdout metrics, a classification report and a confusion-matrix plot. Generated model files and reports are not committed by default.
 
-## 4. What the original analysis suggested
-
-The original notebook explored fraud-label differences across incident severity, hobbies, incident timing, policy deductible/premium, customer loyalty, financial indicators and claim amounts. Its decision-tree feature-importance output ranked severity categories highly, followed by selected hobby categories and several policy/claim variables.
-
-These are **exploratory associations**, not causal explanations. They may reflect patterns in this particular dataset and should not be used as standalone rules or as evidence against an individual policyholder.
-
-The original notebook also recorded a KNN result of about **93.9% accuracy and 88.2% fraud-class F1** on its 30% split. Treat this as a historical baseline only: the notebook contains repeated, manually executed preprocessing steps and does not package a single reusable fit/transform workflow. Its ROC-AUC calculation also uses hard class predictions in at least one section, rather than probability scores. The new pipeline regenerates metrics using consistent cross-validation and an untouched holdout set; do not compare the two numbers as if they were produced under identical evaluation conditions.
-
-## 5. Repository structure
+## Repository structure
 
 ```text
 Auto-Insurance-Fraud-Detection/
-├── auto_fraud_detection_project.ipynb   # Original exploratory notebook
+├── auto_fraud_detection_project.ipynb
 ├── data/
 │   └── raw/
-│       ├── train/                       # Add the five labelled source CSVs
-│       └── test/                        # Add the four unlabelled source CSVs
+│       ├── train/
+│       └── test/
 ├── src/
 │   └── auto_fraud/
-│       ├── data.py                      # Loading, cleaning and table joins
-│       ├── modeling.py                  # Feature engineering and pipelines
-│       ├── train.py                     # CV, model selection and holdout evaluation
-│       └── predict.py                   # Score merged claims or four raw test tables
-├── tests/                               # Data and feature-engineering tests
-├── reports/generated/                   # Generated metrics and plots
-├── artifacts/                            # Saved model
+│       ├── data.py
+│       ├── modeling.py
+│       ├── train.py
+│       └── predict.py
+├── tests/
+├── reports/generated/
+├── artifacts/
+├── docs/
+│   └── analysis_approach.md
 ├── requirements.txt
-└── .github/workflows/ci.yml              # Automated tests
+└── .github/workflows/ci.yml
 ```
 
-## 6. Run the project
+## Run my project
 
-### Requirements
-- Python 3.10 or newer
-- The original auto-insurance training CSV files
-
-### Install
+I used Python, Pandas and scikit-learn to build the analysis and modelling workflow.
 
 ```bash
 git clone https://github.com/dinesh8659/Auto-Insurance-Fraud-Detection.git
 cd Auto-Insurance-Fraud-Detection
 
 python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
+source .venv/bin/activate        # Windows: .venv\\Scripts\\activate
 
 pip install -r requirements.txt
 ```
 
-### Add the training data
-
-Place these five files in `data/raw/train/`:
+Place the original training CSV files in `data/raw/train/`:
 
 ```text
 Train_Demographics.csv
@@ -150,61 +157,36 @@ Train_Vehicle.csv
 Traindata_with_Target.csv
 ```
 
-### Train and evaluate
-
-```bash
-python -m auto_fraud.train --data-dir data/raw/train
-```
-
-If running from the repository root without installing the package, use:
+Run training and evaluation:
 
 ```bash
 PYTHONPATH=src python -m auto_fraud.train --data-dir data/raw/train
 ```
 
-### Score a merged, unseen claims CSV
-
-The input must contain the same source feature columns used for training, with one claim per row. Keep `CustomerID` if you want it copied into the output.
+To score a merged unseen-claims CSV:
 
 ```bash
-PYTHONPATH=src python -m auto_fraud.predict \
-  --model artifacts/auto_fraud_model.joblib \
-  --input data/processed/unseen_claims.csv \
+PYTHONPATH=src python -m auto_fraud.predict \\
+  --model artifacts/auto_fraud_model.joblib \\
+  --input data/processed/unseen_claims.csv \\
   --output reports/generated/fraud_predictions.csv
 ```
 
-The output includes `fraud_probability` and `fraud_flag`. A flag is a model recommendation for review, not a final fraud decision.
-
-### Run tests
+To run the tests:
 
 ```bash
 pytest -q
 ```
 
-## 7. Key business interpretation
+## What I would improve next
 
-A fraud model should help an insurer answer three operational questions:
+If I continued this project towards a real insurance workflow, I would add temporal validation using later claims, probability calibration, threshold selection based on investigation costs, model explanations, fairness checks and monitoring for changes in claim patterns. Any operational use would need human review and appropriate governance.
 
-1. **Which claims should be reviewed first?** Rank claims by estimated fraud probability.
-2. **What is the trade-off?** Higher recall can catch more suspicious claims but may send more genuine claims to investigation.
-3. **Can the decision be explained and challenged?** Review claim evidence, model limitations and relevant business rules before taking action.
-
-The next production steps would include threshold selection with investigation-cost data, calibration, explainability (for example SHAP), monitoring for drift, fairness checks, audit logging and human review.
-
-## 8. Limitations
-
-- The source dataset is not included in this repository; results are reproducible only when the matching source CSVs are supplied.
-- Historical fraud labels may contain investigation or reporting bias.
-- Model associations are not causal explanations.
-- A random holdout split does not establish performance on future time periods; temporal validation is recommended before deployment.
-- Sensitive characteristics such as age, gender, hobbies, occupation and location require legal, fairness and governance review before operational use.
-- The model is a portfolio demonstration and is not approved for real claim decisions.
-
-## 9. Technology stack
+## Tools and technologies
 
 **Python · Pandas · NumPy · scikit-learn · Matplotlib · Seaborn · Joblib · Pytest · GitHub Actions**
 
-## 10. Author
+## About me
 
 **Dinesh Vardhan Koppisetti**  
 [GitHub](https://github.com/dinesh8659) · [LinkedIn](https://www.linkedin.com/in/dinesh-vardhan-818123209/)
