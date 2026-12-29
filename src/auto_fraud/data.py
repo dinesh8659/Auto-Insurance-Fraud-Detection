@@ -11,7 +11,15 @@ MISSING_MARKERS = ["-1", "-5", "?", "???", "MISSEDDATA", "MISSINGVALUE", "MISSIN
 
 
 def _read_csv(path: Path) -> pd.DataFrame:
-    frame = pd.read_csv(path, dtype={"CustomerID": "string"})
+    # Parse sentinel values as missing during CSV ingestion. Doing this at read
+    # time also catches numeric -1/-5 values that pandas would otherwise infer
+    # as integers and that a later string-only replace would miss.
+    frame = pd.read_csv(
+        path,
+        dtype={"CustomerID": "string"},
+        na_values=MISSING_MARKERS,
+        keep_default_na=True,
+    )
     frame.columns = [str(column).strip() for column in frame.columns]
     frame = frame.replace(MISSING_MARKERS, np.nan)
     for column in frame.select_dtypes(include="object").columns:
@@ -20,6 +28,8 @@ def _read_csv(path: Path) -> pd.DataFrame:
 
 
 def _find_file(directory: Path, expected_name: str) -> Path:
+    if not directory.exists():
+        raise FileNotFoundError(f"Data directory does not exist: {directory}")
     matches = [p for p in directory.iterdir() if p.is_file() and p.name.lower() == expected_name.lower()]
     if not matches:
         raise FileNotFoundError(f"Missing {expected_name} in {directory}. See the README for the expected data layout.")
@@ -70,6 +80,7 @@ def load_training_data(data_dir: str | Path) -> pd.DataFrame:
 
 
 def load_unlabelled_data(data_dir: str | Path) -> pd.DataFrame:
+    """Load and merge the four unlabelled test tables."""
     directory = Path(data_dir)
     names = ["Test_Demographics.csv", "Test_Policy.csv", "Test_Claim.csv", "Test_Vehicle.csv"]
     return merge_claim_tables([_read_csv(_find_file(directory, name)) for name in names], include_target=False)
