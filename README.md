@@ -112,7 +112,7 @@ Auto-Insurance-Fraud-Detection/
 │       ├── data.py                      # Loading, cleaning and table joins
 │       ├── modeling.py                  # Feature engineering and pipelines
 │       ├── train.py                     # CV, model selection and holdout evaluation
-│       └── predict.py                   # Score merged unseen claims
+│       └── predict.py                   # Score merged claims or four raw test tables
 ├── tests/                               # Data and feature-engineering tests
 ├── reports/generated/                   # Generated metrics and plots
 ├── artifacts/                            # Saved model
