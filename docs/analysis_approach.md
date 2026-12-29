@@ -1,52 +1,58 @@
-# Analysis approach and modelling decisions
+# My analysis approach
 
-## Business framing
+## What I wanted to investigate
 
-The target is the historical `ReportedFraud` label. The system estimates risk from claim, policy, vehicle and customer context. It does not determine intent, establish wrongdoing or replace a claims investigator.
+I approached this project as a motor-insurance fraud classification problem. My aim was to use the available customer, policy, vehicle and claim information to estimate which claims may deserve further investigation.
 
-## Questions explored
+The target in the labelled data is `ReportedFraud` (`Y` or `N`). I treated the prediction as a risk signal for review, not as a final decision about a policyholder.
 
-- Does fraud-label frequency vary by incident type or severity?
-- Are claim amount, injuries, witnesses, number of vehicles or authority involvement associated with the target?
-- Do policy deductible, annual premium, umbrella limit or customer tenure add useful predictive signal?
-- Do vehicle age, make and model improve discrimination?
-- How does the model trade false negatives against false positives?
+## Questions behind my analysis
 
-The original notebook includes plots and descriptive comparisons for several of these dimensions. Re-run them on the supplied data before treating any pattern as a current finding.
+As I explored the dataset, I focused on questions such as:
 
-## Data preparation decisions
+- Does the fraud-label distribution vary across incident types or severity levels?
+- How do claim amounts, injuries, witnesses and number of vehicles relate to the target?
+- Do policy deductible, annual premium, coverage or customer tenure contain useful predictive information?
+- Do vehicle characteristics add information to the claim-level data?
+- How should I balance missed fraud cases against genuine claims incorrectly flagged for investigation?
 
-1. **Join keys:** `CustomerID` connects the source tables. Joins are validated as one-to-one to expose duplicate keys.
-2. **Vehicle data:** attribute/value rows are pivoted to one record per customer. The first value is retained if duplicate attribute rows exist; duplicates should be reviewed if they occur.
-3. **Missing values:** source-specific placeholder strings are converted to missing values.
-4. **Identifiers:** customer/policy/vehicle IDs are excluded as predictive features. Raw incident addresses are also excluded.
-5. **Dates:** policy age at incident and customer tenure at incident are derived where date fields exist. Raw date strings are removed.
-6. **Categoricals:** one-hot encoding is fitted on training folds and ignores unseen categories at inference.
-7. **Numerics:** median imputation and standardisation are fitted inside each training fold.
+These questions guided my exploratory analysis and model evaluation. Any relationship I observed is specific to this dataset and does not establish causation.
 
-## Why these models?
+## How I prepared the data
 
-- Logistic Regression is a baseline that provides a relatively simple comparison.
-- Random Forest models non-linear relationships and interactions while allowing class weighting.
-- Extra Trees provides another ensemble benchmark with more randomised split selection.
+1. **Connected the source tables.** I used `CustomerID` to combine demographics, policy and claim information. I pivoted the vehicle attribute/value records into a wider customer-level structure and used join validation to catch duplicate keys.
+2. **Standardised missing values.** I handled source placeholders such as `?`, `???`, `-1`, `-5` and text markers as missing values.
+3. **Removed unsuitable inputs.** I excluded identifiers and raw address fields from the model features to avoid allowing record identity or overly specific location fields to drive predictions.
+4. **Created date-based information.** Where the relevant dates were available, I derived policy age at the time of the incident.
+5. **Built preprocessing into the model pipeline.** I used median imputation and scaling for numerical features, and most-frequent imputation and one-hot encoding for categorical features. These transformations are fitted within the training folds.
 
-The workflow uses stratified cross-validation and chooses the model by mean average precision / PR-AUC. This focuses model selection on the positive fraud class instead of relying on overall accuracy.
+## Why I compared these models
 
-## Evaluation
+- **Logistic Regression:** I used it as a simpler baseline.
+- **Random Forest:** I included it to model non-linear relationships and interactions.
+- **Extra Trees:** I used it as another tree-ensemble comparison.
 
-The final holdout is not used to fit imputers, encoders, scalers or models. Report precision, recall, F1, PR-AUC, ROC-AUC and the confusion matrix. Keep the 0.50 threshold as a reference only; operational thresholds should reflect investigation capacity and the relative costs of missed fraud and false alarms.
+I used stratified five-fold cross-validation so that the class distribution remained broadly consistent across folds. I selected the model using mean PR-AUC / average precision because the fraud class is smaller than the non-fraud class and I did not want accuracy alone to determine the best model.
 
-## Historical notebook findings — use with care
+## How I evaluated performance
 
-The source notebook records 28,836 labelled claims: 7,785 fraud-labelled and 21,051 non-fraud-labelled. Its exploratory tree-importance output places incident-severity categories near the top, with selected hobbies and policy/claim attributes also appearing. These are dataset-specific associations and may be unstable. They are not causal explanations and must not become rules for treating an individual customer unfairly.
+I separated a stratified holdout set from the training data and kept it out of preprocessing and model fitting. I report precision, recall, F1-score, PR-AUC, ROC-AUC and the confusion matrix, with accuracy as an additional reference.
 
-The notebook's KNN section reports approximately 93.9% accuracy and 88.2% fraud F1 on its holdout split. This is preserved as historical context only. The new pipeline is designed to provide a consistent, leakage-safe evaluation; fresh metrics must be generated from the actual source data before reporting a final result.
+I left 0.50 as the default threshold in the reusable pipeline. For a real claims team, I would work with investigators to select a threshold based on available review capacity and the business impact of false positives and false negatives.
 
-## Risks and next steps
+## What the exploratory work showed
 
-- Test on a later time period to measure temporal generalisation.
-- Calibrate probabilities and choose a threshold with business cost data.
-- Add SHAP or another explanation method, and review explanations with claims specialists.
-- Audit performance across relevant customer groups and investigate proxy effects.
-- Monitor drift, false-positive rates, investigation outcomes and model performance.
-- Keep a human investigator responsible for claim decisions.
+The original notebook records 28,836 labelled claims: 7,785 fraud-labelled and 21,051 non-fraud-labelled. Its exploratory analysis and decision-tree feature-importance output highlighted incident-severity categories, selected hobby categories and several policy/claim attributes.
+
+I treat these as exploratory patterns rather than explanations of why fraud occurs. They need to be rechecked on the actual source data and assessed for stability and fairness before they could inform any operational process.
+
+The original notebook reports approximately 93.9% accuracy and 88.2% fraud-class F1 for KNN. I preserve that as a historical notebook result, not as a result from the newer reusable pipeline. Fresh pipeline metrics require the original source CSVs, which are not stored in this public repository.
+
+## Limitations and what I would do next
+
+- Validate on a later time period to test whether performance generalises to future claims.
+- Calibrate predicted probabilities and select a threshold using investigation-cost information.
+- Add model explanations and review them with claims specialists.
+- Check performance across relevant groups and investigate possible proxy effects.
+- Monitor data drift, false-positive rates and investigation outcomes.
+- Keep a human investigator responsible for decisions about claims.
